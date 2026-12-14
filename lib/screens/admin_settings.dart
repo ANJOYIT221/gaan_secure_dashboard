@@ -22,6 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _alertBefore = TextEditingController();
   final _ringTimeout = TextEditingController();
   String _defaultEnd = '18:00';
+  String _opening = '08:00';
   String _notifyMode = 'call';
   String? _reception;
 
@@ -43,6 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _alertBefore.text = '${s['alertBeforeEndMin'] ?? ''}';
         _ringTimeout.text = '${s['ringTimeoutS'] ?? ''}';
         _defaultEnd = '${s['defaultEndTime'] ?? '18:00'}';
+        _opening = '${s['openingTime'] ?? '08:00'}';
         _notifyMode = '${s['notifyMode'] ?? 'call'}';
         _reception = s['receptionEmployeeId'] as String?;
         _error = null;
@@ -58,8 +60,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context.toast('${context.t('adm.settings.ringTimeout')} : 10–600', error: true);
       return;
     }
+    if (_opening.compareTo(_defaultEnd) >= 0) {
+      context.toast(context.t('x.err.INVALID_OPENING_HOURS'), error: true);
+      return;
+    }
     setState(() => _busy = true);
     final body = <String, dynamic>{
+      'openingTime': _opening,
       if (int.tryParse(_retention.text) != null) 'retentionDays': int.parse(_retention.text),
       'defaultEndTime': _defaultEnd,
       if (int.tryParse(_alertBefore.text) != null) 'alertBeforeEndMin': int.parse(_alertBefore.text),
@@ -81,14 +88,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _pickEnd() async {
-    final p = _defaultEnd.split(':');
+    final t = await _pick(_defaultEnd);
+    if (t != null) setState(() => _defaultEnd = t);
+  }
+
+  Future<void> _pickOpening() async {
+    final t = await _pick(_opening);
+    if (t != null) setState(() => _opening = t);
+  }
+
+  Future<String?> _pick(String current) async {
+    final p = current.split(':');
     final t = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: int.tryParse(p[0]) ?? 18, minute: int.tryParse(p.length > 1 ? p[1] : '0') ?? 0),
       builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true), child: child!),
     );
-    if (t != null) setState(() => _defaultEnd = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+    return t == null ? null : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   }
+
+  Widget _timeField(String label, String value, VoidCallback onTap) => InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: InputDecorator(
+          decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.schedule_rounded)),
+          child: Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -119,19 +145,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: AppCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Expanded(child: num_(_retention, context.t('adm.settings.retention'), 'j')),
+              Expanded(child: _timeField(context.t('x.openingTime'), _opening, _pickOpening)),
               const SizedBox(width: 12),
-              Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: _pickEnd,
-                  child: InputDecorator(
-                    decoration: InputDecoration(labelText: context.t('adm.settings.defaultEnd'), suffixIcon: const Icon(Icons.schedule_rounded)),
-                    child: Text(_defaultEnd, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                ),
-              ),
+              Expanded(child: _timeField(context.t('x.closingTime'), _defaultEnd, _pickEnd)),
             ]),
+            const SizedBox(height: 6),
+            Text(context.t('x.closingHint'), style: const TextStyle(color: Ocf.muted)),
+            const SizedBox(height: 14),
+            num_(_retention, context.t('adm.settings.retention'), 'j'),
             const SizedBox(height: 14),
             Row(children: [
               Expanded(child: num_(_alertBefore, context.t('adm.settings.alertBefore'), 'min')),

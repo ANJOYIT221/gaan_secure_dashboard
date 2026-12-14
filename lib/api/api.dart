@@ -149,6 +149,17 @@ class Api {
       final data = e.response?.data;
       if (code == null) return i18n.t('x.networkError');
       if (code == 429) return i18n.t('x.rateLimited');
+      final biz = businessCode(e);
+      if (biz != null) {
+        final k = 'x.err.$biz';
+        final tr = i18n.t(k, {
+          'open': (data as Map)['error']['opening_time'] ?? '',
+          'close': data['error']['closing_time'] ?? '',
+        });
+        if (tr != k) return tr;
+        final m = data['error']['message'];
+        if (m != null) return '$m';
+      }
       if (data is Map && data['message'] != null) {
         final m = data['message'];
         if (m is List) return m.join('\n');
@@ -159,6 +170,14 @@ class Api {
       return '${i18n.t('x.genericError')} ($code)';
     }
     return i18n.t('x.genericError');
+  }
+
+  /// Code d'une erreur métier `{error: {code, message, ...}}` (ex. `OUTSIDE_OPENING_HOURS`).
+  static String? businessCode(Object e) {
+    if (e is! DioException) return null;
+    final d = e.response?.data;
+    if (d is Map && d['error'] is Map && d['error']['code'] is String) return d['error']['code'] as String;
+    return null;
   }
 
   static int? status(Object e) => e is DioException ? e.response?.statusCode : null;

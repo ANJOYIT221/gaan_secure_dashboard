@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../api/api.dart';
 import '../core/format.dart';
+import '../core/i18n.dart';
 import '../core/theme.dart';
 import '../state/auth.dart';
 import '../ui/widgets.dart';
@@ -149,12 +151,35 @@ class _AnnounceFormState extends State<_AnnounceForm> {
   late String? _end = widget.item?['expected_end_time'] as String?;
   bool _busy = false;
   Map<String, dynamic>? _host; // null = moi
+  String? _open, _close; // horaires du site "HH:mm"
+  String? _refusal;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHours();
+  }
+
+  Future<void> _loadHours() async {
+    try {
+      final r = Map<String, dynamic>.from(await context.api.get('/expected-visitors/opening-hours') as Map);
+      if (mounted) {
+        setState(() {
+          _open = r['opening_time'] as String?;
+          _close = r['closing_time'] as String?;
+        });
+      }
+    } catch (_) {/* le serveur refusera de toute façon */}
+  }
 
   bool get _valid => _first.text.trim().isNotEmpty && _last.text.trim().isNotEmpty && _date.length == 10;
 
   Future<void> _save() async {
     if (!_valid || _busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _refusal = null;
+    });
     final body = <String, dynamic>{
       'first_name': _first.text.trim(),
       'last_name': _last.text.trim(),
@@ -174,7 +199,12 @@ class _AnnounceFormState extends State<_AnnounceForm> {
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        context.toastError(e);
+        // Refus métier (date passée, hors horaires, site fermé) : affiché dans le formulaire.
+        if (Api.businessCode(e) != null) {
+          setState(() => _refusal = Api.message(e, context.read<I18n>()));
+        } else {
+          context.toastError(e);
+        }
         setState(() => _busy = false);
       }
     }
@@ -193,7 +223,7 @@ class _AnnounceFormState extends State<_AnnounceForm> {
   }
 
   Future<void> _pickTime() async {
-    final p = (_end ?? '18:00').split(':');
+    final p = (_end ?? _close ?? '18:00').split(':');
     final t = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: int.tryParse(p[0]) ?? 18, minute: int.tryParse(p.length > 1 ? p[1] : '0') ?? 0),
@@ -281,8 +311,32 @@ class _AnnounceFormState extends State<_AnnounceForm> {
               if (_end != null && canClearEnd)
                 IconButton(onPressed: () => setState(() => _end = null), icon: const Icon(Icons.close_rounded)),
             ]),
+            if (_open != null && _close != null) ...[
+              const SizedBox(height: 6),
+              Row(children: [
+                const Icon(Icons.info_outline_rounded, size: 18, color: Ocf.muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(context.t('x.openingHint', {'open': _open, 'close': _close}),
+                      style: const TextStyle(color: Ocf.muted)),
+                ),
+              ]),
+            ],
             const SizedBox(height: 12),
             TextField(controller: _note, maxLines: 2, decoration: InputDecoration(labelText: context.t('announce.note'))),
+            if (_refusal != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Ocf.danger.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  const Icon(Icons.block_rounded, color: Ocf.danger),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(_refusal!, style: const TextStyle(color: Ocf.dangerDark, fontWeight: FontWeight.w600))),
+                ]),
+              ),
+            ],
           ]),
         ),
       ),

@@ -392,11 +392,12 @@ class _VisitDetailState extends State<VisitDetail> {
       ),
       const SizedBox(height: 14),
       Wrap(spacing: 8, runSpacing: 8, children: [
-        if (v['has_signature'] == true && _signature == null)
+        if (v['has_signature'] == true)
           OutlinedButton.icon(
-            onPressed: _loadingSig ? null : _loadSignature,
-            icon: const Icon(Icons.draw_rounded),
-            label: Text(context.t('sec.signature')),
+            // Chaque affichage est audité : on recharge à chaque fois, sans cache.
+            onPressed: _loadingSig ? null : (_signature == null ? _loadSignature : () => setState(() => _signature = null)),
+            icon: Icon(_signature == null ? Icons.draw_rounded : Icons.visibility_off_rounded),
+            label: Text(context.t(_signature == null ? 'sec.signature' : 'x.hideSignature')),
           ),
         OutlinedButton.icon(
           onPressed: _loadingPdf ? null : _pdf,
